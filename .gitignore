@@ -1,0 +1,12 @@
+# Virtual environment: recreated from requirements.txt, never committed
+venv/
+
+# Environment variables: contain database credentials, must stay private
+.env
+
+# Python cache files generated automatically
+__pycache__/
+*.pyc
+
+# pytest cache (used later for tests)
+.pytest_cache/git branch --show-current
