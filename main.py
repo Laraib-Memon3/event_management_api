@@ -3,13 +3,15 @@
 Routes only receive requests and return responses; all business logic is in services.py.
 """
 
-from fastapi import Depends, FastAPI, status  # app class, dependency injection and HTTP status constants
+from fastapi import Depends, FastAPI, Query, status  # app class, dependency injection and HTTP status constants
 from sqlalchemy.orm import Session  # type of the database session
 
 import models  # imported so SQLAlchemy knows the tables before they are created
 import schemas  # request and response schemas
 import services  # business logic and database operations
 from db import create_table, get_db  # table creation and per-request database session
+import datetime  # provides the date type used for the date filter
+from typing import Optional  # marks a parameter as optional
 
 create_table()  # create the tables in PostgreSQL if they do not exist yet
 
@@ -38,9 +40,15 @@ def create_event(event: schemas.EventCreate, db: Session = Depends(get_db)):
     tags=["Events"],
     summary="Retrieve all events",
 )
-def list_events(db: Session = Depends(get_db)):
-    """Return every event."""
-    return services.get_events(db)
+def list_events(
+    skip: int = Query(0, ge=0, description="Number of events to skip"),
+    limit: int = Query(10, ge=1, le=100, description="Maximum number of events to return"),
+    title: Optional[str] = Query(None, description="Filter by title (partial, case-insensitive)"),
+    date: Optional[datetime.date] = Query(None, description="Filter by event date (YYYY-MM-DD)"),
+    db: Session = Depends(get_db),
+):
+    """Return a page of events, optionally filtered by title and date."""
+    return services.get_events(db, skip, limit, title, date)
 
 
 @app.get(
@@ -95,7 +103,6 @@ def create_registration(event_id: int, registration: schemas.RegistrationCreate,
     """Register an employee for an event; responds with 404 for a missing event or 409 for a duplicate or full event."""
     return services.create_registration(db, event_id, registration)
 
-
 @app.get(
     "/events/{event_id}/registrations",
     response_model=list[schemas.RegistrationResponse],
@@ -103,9 +110,14 @@ def create_registration(event_id: int, registration: schemas.RegistrationCreate,
     summary="View all registrations for an event",
     responses={404: {"description": "Event not found"}},
 )
-def list_event_registrations(event_id: int, db: Session = Depends(get_db)):
-    """Return every registration for one event; responds with 404 if the event does not exist."""
-    return services.get_event_registrations(db, event_id)
+def list_event_registrations(
+    event_id: int,
+    skip: int = Query(0, ge=0, description="Number of registrations to skip"),
+    limit: int = Query(10, ge=1, le=100, description="Maximum number of registrations to return"),
+    db: Session = Depends(get_db),
+):
+    """Return a page of registrations for one event; responds with 404 if the event does not exist."""
+    return services.get_event_registrations(db, event_id, skip, limit)
 
 
 @app.delete(

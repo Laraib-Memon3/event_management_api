@@ -10,7 +10,8 @@ from sqlalchemy.orm import Session
 import models  # database tables (Event, Registration)
 import schemas  # validated request data (EventCreate, EventUpdate)
 from sqlalchemy import func  # SQL functions such as lower() and count()
-
+import datetime  # provides the date type used for the date filter
+from typing import Optional  # marks a parameter as optional
 
 def create_event(db: Session, event_data: schemas.EventCreate) -> models.Event:
     """Create a new event and save it to the database.
@@ -26,16 +27,6 @@ def create_event(db: Session, event_data: schemas.EventCreate) -> models.Event:
     return event
 
 
-def get_events(db: Session) -> list[models.Event]:
-    """Return all events.
-
-    Input: db (database session).
-    Output: a list of Event objects (empty if there are none).
-    Why: supports GET /events.
-    """
-    return db.query(models.Event).all()  # select every row in the Events table
-
-
 def get_event(db: Session, event_id: int) -> models.Event:
     """Return one event by id, or raise 404 if it does not exist.
 
@@ -47,6 +38,27 @@ def get_event(db: Session, event_id: int) -> models.Event:
     if event is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Event with id {event_id} not found")
     return event
+
+def get_events(
+    db: Session,
+    skip: int = 0,
+    limit: int = 10,
+    title: Optional[str] = None,
+    date: Optional[datetime.date] = None,
+) -> list[models.Event]:
+    """Return a page of events, optionally filtered by title and date.
+
+    Input: db (database session), skip (records to jump over), limit (maximum records to return),
+    title (partial, case-insensitive match) and date (exact event date); both filters are optional.
+    Output: a list of Event objects (empty if none match).
+    Why: supports GET /events with pagination and search; filters and pagination can be combined.
+    """
+    query = db.query(models.Event)  # start with all events
+    if title:
+        query = query.filter(models.Event.title.ilike(f"%{title}%"))  # partial, case-insensitive title match
+    if date:
+        query = query.filter(models.Event.date == date)  # exact date match
+    return query.order_by(models.Event.id).offset(skip).limit(limit).all()  # stable order, then paginate
 
 
 def update_event(db: Session, event_id: int, event_data: schemas.EventUpdate) -> models.Event:
@@ -111,16 +123,22 @@ def create_registration(db: Session, event_id: int, registration_data: schemas.R
     return registration
 
 
-def get_event_registrations(db: Session, event_id: int) -> list[models.Registration]:
-    """Return all registrations for one event.
+def get_event_registrations(db: Session, event_id: int, skip: int = 0, limit: int = 10) -> list[models.Registration]:
+    """Return a page of registrations for one event.
 
-    Input: db (database session) and event_id.
+    Input: db (database session), event_id, skip (records to jump over) and limit (maximum records to return).
     Output: a list of Registration objects (empty if nobody has registered yet).
-    Why: supports GET /events/{id}/registrations; raises 404 if the event does not exist.
+    Why: supports GET /events/{id}/registrations with pagination; raises 404 if the event does not exist.
     """
     get_event(db, event_id)  # raises 404 if the event does not exist
-    return db.query(models.Registration).filter(models.Registration.event_id == event_id).all()
-
+    return (
+        db.query(models.Registration)
+        .filter(models.Registration.event_id == event_id)
+        .order_by(models.Registration.id)  # stable order so pages do not overlap
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
 
 def delete_registration(db: Session, registration_id: int) -> None:
     """Cancel (delete) a registration.
