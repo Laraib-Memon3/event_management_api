@@ -4,10 +4,12 @@ Routes in main.py call these functions; no database or business logic lives in t
 """
 
 from fastapi import HTTPException, status  # HTTPException turns an error into an HTTP response with a status code
-from sqlalchemy.orm import Session  # type of the database session passed into every function
+from sqlalchemy import func  # type of the database session passed into every function
+from sqlalchemy.orm import Session
 
 import models  # database tables (Event, Registration)
 import schemas  # validated request data (EventCreate, EventUpdate)
+from sqlalchemy import func  # SQL functions such as lower() and count()
 
 
 def create_event(db: Session, event_data: schemas.EventCreate) -> models.Event:
@@ -71,4 +73,64 @@ def delete_event(db: Session, event_id: int) -> None:
     """
     event = get_event(db, event_id)  # raises 404 if the event is missing
     db.delete(event)  # stage the deletion; the cascade also removes its registrations
+    db.commit()  # save the deletion
+
+    
+
+def create_registration(db: Session, event_id: int, registration_data: schemas.RegistrationCreate) -> models.Registration:
+    """Register an employee for an event after checking the business rules.
+
+    Input: db (database session), event_id (from the URL) and registration_data (validated RegistrationCreate schema).
+    Output: the saved Registration object, including its generated id.
+    Why: enforces three rules: the event must exist (404), the employee cannot register
+    twice for the same event (409), and the event cannot exceed its maximum capacity (409).
+    """
+    event = get_event(db, event_id)  # rule 1: raises 404 if the event does not exist
+
+    # rule 2: the same email (ignoring upper/lower case) cannot register twice for this event
+    existing = (
+        db.query(models.Registration)
+        .filter(
+            models.Registration.event_id == event_id,
+            func.lower(models.Registration.attendee_email) == registration_data.attendee_email.lower(),
+        )
+        .first()
+    )
+    if existing is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This employee is already registered for this event")
+
+    # rule 3: the number of registrations so far must stay below the event's maximum capacity
+    registered_count = db.query(models.Registration).filter(models.Registration.event_id == event_id).count()
+    if registered_count >= event.max_capacity:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Event has reached its maximum capacity")
+
+    registration = models.Registration(event_id=event_id, **registration_data.model_dump())  # build the new row
+    db.add(registration)  # stage the new row
+    db.commit()  # save it permanently
+    db.refresh(registration)  # reload the row so the generated id is available
+    return registration
+
+
+def get_event_registrations(db: Session, event_id: int) -> list[models.Registration]:
+    """Return all registrations for one event.
+
+    Input: db (database session) and event_id.
+    Output: a list of Registration objects (empty if nobody has registered yet).
+    Why: supports GET /events/{id}/registrations; raises 404 if the event does not exist.
+    """
+    get_event(db, event_id)  # raises 404 if the event does not exist
+    return db.query(models.Registration).filter(models.Registration.event_id == event_id).all()
+
+
+def delete_registration(db: Session, registration_id: int) -> None:
+    """Cancel (delete) a registration.
+
+    Input: db (database session) and registration_id.
+    Output: none.
+    Why: supports DELETE /registrations/{id}; raises 404 if the registration does not exist.
+    """
+    registration = db.get(models.Registration, registration_id)  # look up by primary key; None if missing
+    if registration is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Registration with id {registration_id} not found")
+    db.delete(registration)  # stage the deletion
     db.commit()  # save the deletion

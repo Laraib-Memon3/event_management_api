@@ -77,3 +77,44 @@ def update_event(event_id: int, event: schemas.EventUpdate, db: Session = Depend
 def delete_event(event_id: int, db: Session = Depends(get_db)):
     """Delete an event and its registrations; responds with 404 if it does not exist."""
     services.delete_event(db, event_id)
+
+
+
+@app.post(
+    "/events/{event_id}/registrations",
+    response_model=schemas.RegistrationResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Registrations"],
+    summary="Register for an event",
+    responses={
+        404: {"description": "Event not found"},
+        409: {"description": "Duplicate registration or event capacity reached"},
+    },
+)
+def create_registration(event_id: int, registration: schemas.RegistrationCreate, db: Session = Depends(get_db)):
+    """Register an employee for an event; responds with 404 for a missing event or 409 for a duplicate or full event."""
+    return services.create_registration(db, event_id, registration)
+
+
+@app.get(
+    "/events/{event_id}/registrations",
+    response_model=list[schemas.RegistrationResponse],
+    tags=["Registrations"],
+    summary="View all registrations for an event",
+    responses={404: {"description": "Event not found"}},
+)
+def list_event_registrations(event_id: int, db: Session = Depends(get_db)):
+    """Return every registration for one event; responds with 404 if the event does not exist."""
+    return services.get_event_registrations(db, event_id)
+
+
+@app.delete(
+    "/registrations/{registration_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Registrations"],
+    summary="Cancel a registration",
+    responses={404: {"description": "Registration not found"}},
+)
+def delete_registration(registration_id: int, db: Session = Depends(get_db)):
+    """Cancel a registration; responds with 404 if it does not exist."""
+    services.delete_registration(db, registration_id)
