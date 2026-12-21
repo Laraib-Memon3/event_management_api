@@ -18,10 +18,27 @@ create_table()  # create the tables in PostgreSQL if they do not exist yet
 
 app = FastAPI(
     title="Corporate Event Management API",
-    description="Internal Acme Corp API to create and manage events and register attendees.",
+    description=(
+        "Internal Acme Corp API to create and manage events and register attendees.\n\n"
+        "Reading events is public. Creating, updating and deleting events requires a token: "
+        "register a user and log in under **Authentication**, then click **Authorize** at the top right."
+    ),
     version="1.0.0",
-)  # the application object; title and description appear in the Swagger docs
-
+    openapi_tags=[
+        {
+            "name": "Events",
+            "description": "Create, read, update and delete events. Reading is public; creating, updating and deleting require a token.",
+        },
+        {
+            "name": "Registrations",
+            "description": "Register employees for events and cancel registrations. Duplicate registrations and registrations beyond capacity return 409.",
+        },
+        {
+            "name": "Authentication",
+            "description": "Register a user and log in to receive a JWT access token.",
+        },
+    ],
+)  # the application object; this metadata appears in the Swagger docs
 
 @app.post(
     "/events",
