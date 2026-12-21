@@ -3,9 +3,11 @@
 Routes in main.py call these functions; no database or business logic lives in the routes.
 """
 
-from fastapi import HTTPException, status  # HTTPException turns an error into an HTTP response with a status code
+from fastapi import Depends, HTTPException, status  # HTTPException turns an error into an HTTP response with a status code
 from sqlalchemy import func  # type of the database session passed into every function
 from sqlalchemy.orm import Session
+from fastapi.security import OAuth2PasswordBearer  # reads the bearer token from the Authorization header
+from db import get_db  # per-request database session, used as a dependency
 
 import models  # database tables (Event, Registration)
 import schemas  # validated request data (EventCreate, EventUpdate)
@@ -232,3 +234,32 @@ def create_access_token(username: str) -> str:
     expires_at = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     payload = {"sub": username, "exp": expires_at}  # sub = who the token belongs to, exp = when it stops working
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")  # where clients log in; also adds the Authorize button to Swagger
+
+
+def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> models.User:
+    """Return the logged-in user identified by the bearer token, or raise 401.
+
+    Input: token (read from the Authorization header) and db (database session).
+    Output: the User object the token belongs to.
+    Why: used as a dependency to protect routes; a missing, invalid or expired token gives 401.
+    """
+    credentials_error = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Invalid or expired token",
+        headers={"WWW-Authenticate": "Bearer"},  # tells clients the API uses bearer tokens
+    )
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])  # checks the signature and the expiry time
+    except jwt.InvalidTokenError:
+        raise credentials_error  # tampered, malformed or expired token
+    username = payload.get("sub")  # the username stored when the token was created
+    if username is None:
+        raise credentials_error
+    user = db.query(models.User).filter(models.User.username == username).first()
+    if user is None:
+        raise credentials_error  # token is valid but its user no longer exists
+    return user
