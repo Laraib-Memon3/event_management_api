@@ -13,6 +13,10 @@ from sqlalchemy import func  # SQL functions such as lower() and count()
 import datetime  # provides the date type used for the date filter
 from typing import Optional  # marks a parameter as optional
 
+import os  # reads environment variables such as SECRET_KEY
+import bcrypt  # hashes and verifies passwords
+import jwt  # creates and decodes JSON Web Tokens
+
 def create_event(db: Session, event_data: schemas.EventCreate) -> models.Event:
     """Create a new event and save it to the database.
 
@@ -152,3 +156,79 @@ def delete_registration(db: Session, registration_id: int) -> None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Registration with id {registration_id} not found")
     db.delete(registration)  # stage the deletion
     db.commit()  # save the deletion
+
+
+
+
+SECRET_KEY = os.getenv("SECRET_KEY")  # secret used to sign tokens; loaded from .env, never hard-coded
+ALGORITHM = "HS256"  # signing algorithm used for the tokens
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30"))  # how long a token stays valid
+
+if not SECRET_KEY:
+    raise RuntimeError("SECRET_KEY is missing; add it to the .env file")  # stop early instead of signing with no key
+
+
+def hash_password(password: str) -> str:
+    """Return a bcrypt hash of a plain-text password.
+
+    Input: password (plain text).
+    Output: the hash as a string; it cannot be reversed back to the password.
+    Why: passwords must never be stored as plain text.
+    """
+    return bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+
+
+def verify_password(password: str, hashed_password: str) -> bool:
+    """Check a plain-text password against a stored hash.
+
+    Input: password (plain text) and hashed_password (from the database).
+    Output: True if they match, otherwise False.
+    Why: lets login confirm the password without ever storing or recovering it.
+    """
+    return bcrypt.checkpw(password.encode("utf-8"), hashed_password.encode("utf-8"))
+
+
+def create_user(db: Session, user_data: schemas.UserCreate) -> models.User:
+    """Create a new user with a hashed password.
+
+    Input: db (database session) and user_data (validated UserCreate schema).
+    Output: the saved User object.
+    Why: supports POST /auth/register; raises 409 if the username is already taken.
+    """
+    existing = db.query(models.User).filter(models.User.username == user_data.username).first()
+    if existing is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username already exists")
+    user = models.User(username=user_data.username, hashed_password=hash_password(user_data.password))
+    db.add(user)  # stage the new row
+    db.commit()  # save it permanently
+    db.refresh(user)  # reload the row so the generated id is available
+    return user
+
+
+def authenticate_user(db: Session, username: str, password: str) -> models.User:
+    """Check a username and password and return the matching user.
+
+    Input: db (database session), username and password (plain text).
+    Output: the User object when the credentials are correct.
+    Why: supports POST /auth/login; raises 401 with one message for both a wrong username and a wrong password.
+    """
+    user = db.query(models.User).filter(models.User.username == username).first()
+    if user is None or not verify_password(password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect username or password",
+            headers={"WWW-Authenticate": "Bearer"},  # tells clients the API uses bearer tokens
+        )
+    return user
+
+
+def create_access_token(username: str) -> str:
+    """Create a signed JWT for a user.
+
+    Input: username (stored in the token as its subject).
+    Output: the encoded token string.
+    Why: the client sends this token with later requests to prove who it is; it expires automatically.
+    """
+    expires_at = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    payload = {"sub": username, "exp": expires_at}  # sub = who the token belongs to, exp = when it stops working
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
