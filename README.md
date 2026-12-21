@@ -1,4 +1,4 @@
-# event_management_api# Corporate Event Management API
+# Corporate Event Management API
 
 A REST API for Acme Corp's internal event system, built with **FastAPI**, **PostgreSQL**, **SQLAlchemy** and **Pydantic**.
 Employees can create and manage events, register for events and cancel registrations.
