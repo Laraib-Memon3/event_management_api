@@ -5,6 +5,7 @@ Routes only receive requests and return responses; all business logic is in serv
 
 from fastapi import Depends, FastAPI, Query, status  # app class, dependency injection and HTTP status constants
 from sqlalchemy.orm import Session  # type of the database session
+from fastapi.security import OAuth2PasswordRequestForm  # reads the username/password login form
 
 import models  # imported so SQLAlchemy knows the tables before they are created
 import schemas  # request and response schemas
@@ -28,8 +29,13 @@ app = FastAPI(
     status_code=status.HTTP_201_CREATED,
     tags=["Events"],
     summary="Create a new event",
+    responses={401: {"description": "Authentication required or invalid token"}},
 )
-def create_event(event: schemas.EventCreate, db: Session = Depends(get_db)):
+def create_event(
+    event: schemas.EventCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(services.get_current_user),  # requires a valid token; otherwise 401
+):
     """Create a new event from the validated request body and return it with its generated id."""
     return services.create_event(db, event)
 
@@ -68,9 +74,17 @@ def get_event(event_id: int, db: Session = Depends(get_db)):
     response_model=schemas.EventResponse,
     tags=["Events"],
     summary="Update an existing event",
-    responses={404: {"description": "Event not found"}},
+    responses={
+        401: {"description": "Authentication required or invalid token"},
+        404: {"description": "Event not found"},
+    },
 )
-def update_event(event_id: int, event: schemas.EventUpdate, db: Session = Depends(get_db)):
+def update_event(
+    event_id: int,
+    event: schemas.EventUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(services.get_current_user),  # requires a valid token; otherwise 401
+):
     """Replace the fields of an existing event; responds with 404 if it does not exist."""
     return services.update_event(db, event_id, event)
 
@@ -80,9 +94,16 @@ def update_event(event_id: int, event: schemas.EventUpdate, db: Session = Depend
     status_code=status.HTTP_204_NO_CONTENT,
     tags=["Events"],
     summary="Delete an event",
-    responses={404: {"description": "Event not found"}},
+    responses={
+        401: {"description": "Authentication required or invalid token"},
+        404: {"description": "Event not found"},
+    },
 )
-def delete_event(event_id: int, db: Session = Depends(get_db)):
+def delete_event(
+    event_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(services.get_current_user),  # requires a valid token; otherwise 401
+):
     """Delete an event and its registrations; responds with 404 if it does not exist."""
     services.delete_event(db, event_id)
 
@@ -130,3 +151,31 @@ def list_event_registrations(
 def delete_registration(registration_id: int, db: Session = Depends(get_db)):
     """Cancel a registration; responds with 404 if it does not exist."""
     services.delete_registration(db, registration_id)
+
+
+
+
+@app.post(
+    "/auth/register",
+    response_model=schemas.UserResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Authentication"],
+    summary="Register a new user",
+    responses={409: {"description": "Username already exists"}},
+)
+def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
+    """Create a new user; the password is stored only as a hash."""
+    return services.create_user(db, user)
+
+
+@app.post(
+    "/auth/login",
+    response_model=schemas.Token,
+    tags=["Authentication"],
+    summary="Log in and receive an access token",
+    responses={401: {"description": "Incorrect username or password"}},
+)
+def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+    """Check the username and password from the login form and return a signed access token."""
+    user = services.authenticate_user(db, form_data.username, form_data.password)
+    return schemas.Token(access_token=services.create_access_token(user.username))
