@@ -27,11 +27,17 @@ app = FastAPI(
     openapi_tags=[
         {
             "name": "Events",
-            "description": "Create, read, update and delete events. Reading is public; creating, updating and deleting require a token.",
+            "description": (
+                "Create, read, update and delete events. "
+                "Reading is public; creating, updating and deleting require a token."
+            ),
         },
         {
             "name": "Registrations",
-            "description": "Register employees for events and cancel registrations. Duplicate registrations and registrations beyond capacity return 409.",
+            "description": (
+                "Register employees for events and cancel registrations. "
+                "Duplicate registrations and registrations beyond capacity return 409."
+            ),
         },
         {
             "name": "Authentication",
@@ -39,6 +45,7 @@ app = FastAPI(
         },
     ],
 )  # the application object; this metadata appears in the Swagger docs
+
 
 @app.post(
     "/events",
@@ -125,7 +132,6 @@ def delete_event(
     services.delete_event(db, event_id)
 
 
-
 @app.post(
     "/events/{event_id}/registrations",
     response_model=schemas.RegistrationResponse,
@@ -140,6 +146,7 @@ def delete_event(
 def create_registration(event_id: int, registration: schemas.RegistrationCreate, db: Session = Depends(get_db)):
     """Register an employee for an event; responds with 404 for a missing event or 409 for a duplicate or full event."""
     return services.create_registration(db, event_id, registration)
+
 
 @app.get(
     "/events/{event_id}/registrations",
@@ -168,8 +175,6 @@ def list_event_registrations(
 def delete_registration(registration_id: int, db: Session = Depends(get_db)):
     """Cancel a registration; responds with 404 if it does not exist."""
     services.delete_registration(db, registration_id)
-
-
 
 
 @app.post(

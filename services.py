@@ -3,7 +3,8 @@
 Routes in main.py call these functions; no database or business logic lives in the routes.
 """
 
-from fastapi import Depends, HTTPException, status  # HTTPException turns an error into an HTTP response with a status code
+# HTTPException turns an error into an HTTP response with a status code
+from fastapi import Depends, HTTPException, status
 from sqlalchemy import func  # type of the database session passed into every function
 from sqlalchemy.orm import Session
 from fastapi.security import OAuth2PasswordBearer  # reads the bearer token from the Authorization header
@@ -11,13 +12,13 @@ from db import get_db  # per-request database session, used as a dependency
 
 import models  # database tables (Event, Registration)
 import schemas  # validated request data (EventCreate, EventUpdate)
-from sqlalchemy import func  # SQL functions such as lower() and count()
 import datetime  # provides the date type used for the date filter
 from typing import Optional  # marks a parameter as optional
 
 import os  # reads environment variables such as SECRET_KEY
 import bcrypt  # hashes and verifies passwords
 import jwt  # creates and decodes JSON Web Tokens
+
 
 def create_event(db: Session, event_data: schemas.EventCreate) -> models.Event:
     """Create a new event and save it to the database.
@@ -44,6 +45,7 @@ def get_event(db: Session, event_id: int) -> models.Event:
     if event is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Event with id {event_id} not found")
     return event
+
 
 def get_events(
     db: Session,
@@ -93,9 +95,10 @@ def delete_event(db: Session, event_id: int) -> None:
     db.delete(event)  # stage the deletion; the cascade also removes its registrations
     db.commit()  # save the deletion
 
-    
 
-def create_registration(db: Session, event_id: int, registration_data: schemas.RegistrationCreate) -> models.Registration:
+def create_registration(
+    db: Session, event_id: int, registration_data: schemas.RegistrationCreate
+) -> models.Registration:
     """Register an employee for an event after checking the business rules.
 
     Input: db (database session), event_id (from the URL) and registration_data (validated RegistrationCreate schema).
@@ -115,7 +118,10 @@ def create_registration(db: Session, event_id: int, registration_data: schemas.R
         .first()
     )
     if existing is not None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This employee is already registered for this event")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This employee is already registered for this event",
+        )
 
     # rule 3: the number of registrations so far must stay below the event's maximum capacity
     registered_count = db.query(models.Registration).filter(models.Registration.event_id == event_id).count()
@@ -146,6 +152,7 @@ def get_event_registrations(db: Session, event_id: int, skip: int = 0, limit: in
         .all()
     )
 
+
 def delete_registration(db: Session, registration_id: int) -> None:
     """Cancel (delete) a registration.
 
@@ -155,11 +162,12 @@ def delete_registration(db: Session, registration_id: int) -> None:
     """
     registration = db.get(models.Registration, registration_id)  # look up by primary key; None if missing
     if registration is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Registration with id {registration_id} not found")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Registration with id {registration_id} not found",
+        )
     db.delete(registration)  # stage the deletion
     db.commit()  # save the deletion
-
-
 
 
 SECRET_KEY = os.getenv("SECRET_KEY")  # secret used to sign tokens; loaded from .env, never hard-coded
@@ -236,8 +244,8 @@ def create_access_token(username: str) -> str:
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 
-
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")  # where clients log in; also adds the Authorize button to Swagger
+# where clients log in; also adds the Authorize button to Swagger
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
 
 
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> models.User:

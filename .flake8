@@ -1,0 +1,6 @@
+[flake8]
+# project-wide style settings; the instructor's db.py is kept unchanged, so its style notes are ignored
+max-line-length = 120
+exclude = venv,.git,__pycache__,.pytest_cache
+per-file-ignores =
+    db.py:E501,E302

@@ -22,8 +22,10 @@ def client():
     Output: a TestClient whose requests use the temporary database.
     Why: isolates every test from the real database and from other tests.
     """
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)  # temporary in-memory database
-    testing_session_local = sessionmaker(autocommit=False, autoflush=False, bind=engine)  # session factory for the test database
+    # temporary in-memory database
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    # session factory for the test database
+    testing_session_local = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     Base.metadata.create_all(bind=engine)  # create every table in the temporary database
 
     def override_get_db():
@@ -50,6 +52,7 @@ def auth_headers(client):
     Why: event create, update and delete require a valid token.
     """
     client.post("/auth/register", json={"username": "tester", "password": "secret123"})  # create the test user
-    response = client.post("/auth/login", data={"username": "tester", "password": "secret123"})  # login uses form data, not JSON
+    # login uses form data, not JSON
+    response = client.post("/auth/login", data={"username": "tester", "password": "secret123"})
     token = response.json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
