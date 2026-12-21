@@ -40,13 +40,14 @@ class Registration(Base):
 
     __tablename__ = "Registrations"  # name of the table in the database
     id = Column(Integer, primary_key=True, index=True)  # unique registration ID; indexed for fast lookups
-    event_id = Column(Integer, ForeignKey("Events.id"), nullable=False, index=True)  # the event registered for; must exist in Events
+    # the event registered for; must exist in Events
+    event_id = Column(Integer, ForeignKey("Events.id"), nullable=False, index=True)
     attendee_name = Column(String, nullable=False)  # employee's full name; required
-    attendee_email = Column(String, nullable=False, index=True)  # employee's email; identifies the employee for the duplicate check
+    # employee's email; identifies the employee for the duplicate check
+    attendee_email = Column(String, nullable=False, index=True)
 
     # many registrations belong to one event; this is the other side of Event.registrations
     event = relationship("Event", back_populates="registrations")
-
 
 
 class User(Base):
