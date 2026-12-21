@@ -11,13 +11,13 @@ from db import get_db  # per-request database session, used as a dependency
 
 import models  # database tables (Event, Registration)
 import schemas  # validated request data (EventCreate, EventUpdate)
-from sqlalchemy import func  # SQL functions such as lower() and count()
 import datetime  # provides the date type used for the date filter
 from typing import Optional  # marks a parameter as optional
 
 import os  # reads environment variables such as SECRET_KEY
 import bcrypt  # hashes and verifies passwords
 import jwt  # creates and decodes JSON Web Tokens
+
 
 def create_event(db: Session, event_data: schemas.EventCreate) -> models.Event:
     """Create a new event and save it to the database.
@@ -44,6 +44,7 @@ def get_event(db: Session, event_id: int) -> models.Event:
     if event is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Event with id {event_id} not found")
     return event
+
 
 def get_events(
     db: Session,
@@ -93,7 +94,6 @@ def delete_event(db: Session, event_id: int) -> None:
     db.delete(event)  # stage the deletion; the cascade also removes its registrations
     db.commit()  # save the deletion
 
-    
 
 def create_registration(db: Session, event_id: int, registration_data: schemas.RegistrationCreate) -> models.Registration:
     """Register an employee for an event after checking the business rules.
@@ -146,6 +146,7 @@ def get_event_registrations(db: Session, event_id: int, skip: int = 0, limit: in
         .all()
     )
 
+
 def delete_registration(db: Session, registration_id: int) -> None:
     """Cancel (delete) a registration.
 
@@ -158,8 +159,6 @@ def delete_registration(db: Session, registration_id: int) -> None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Registration with id {registration_id} not found")
     db.delete(registration)  # stage the deletion
     db.commit()  # save the deletion
-
-
 
 
 SECRET_KEY = os.getenv("SECRET_KEY")  # secret used to sign tokens; loaded from .env, never hard-coded
@@ -234,7 +233,6 @@ def create_access_token(username: str) -> str:
     expires_at = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     payload = {"sub": username, "exp": expires_at}  # sub = who the token belongs to, exp = when it stops working
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
-
 
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")  # where clients log in; also adds the Authorize button to Swagger
