@@ -46,3 +46,18 @@ class Registration(Base):
 
     # many registrations belong to one event; this is the other side of Event.registrations
     event = relationship("Event", back_populates="registrations")
+
+
+
+class User(Base):
+    """ORM model for the "Users" table; one instance represents one user who can log in.
+
+    Input: username and hashed_password when creating a user.
+    Output: a User object that SQLAlchemy can save to / load from the database.
+    Why: login and token authentication need stored users; passwords are kept only as hashes.
+    """
+
+    __tablename__ = "Users"  # name of the table in the database
+    id = Column(Integer, primary_key=True, index=True)  # unique user ID; indexed for fast lookups
+    username = Column(String, unique=True, nullable=False, index=True)  # login name; must be unique and is required
+    hashed_password = Column(String, nullable=False)  # one-way hash of the password; the real password is never stored
